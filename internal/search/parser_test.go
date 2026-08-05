@@ -232,6 +232,51 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			// An apostrophe is a literal character, not a quote delimiter.
+			// Treating it as one made an ordinary contraction open a quoted
+			// section that never closed, swallowing the rest of the query --
+			// operators included -- into a single text term. The filter was
+			// dropped silently, so a scoped search still returned a full slate
+			// drawn from the whole archive.
+			name: "Apostrophes",
+			tests: []testCase{
+				{
+					name:  "contraction keeps a following date operator",
+					query: "I'm tired after:2024-01-15",
+					want: Query{
+						TextTerms: []string{"I'm", "tired"},
+						AfterDate: new(ptr.Date(2024, 1, 15)),
+					},
+				},
+				{
+					name:  "contraction alone stays one text term",
+					query: "don't",
+					want:  Query{TextTerms: []string{"don't"}},
+				},
+				{
+					name:  "possessive keeps a following address operator",
+					query: "Sam's inbox from:alice@example.com",
+					want: Query{
+						TextTerms: []string{"Sam's", "inbox"},
+						FromAddrs: []string{"alice@example.com"},
+					},
+				},
+				{
+					name:  "two contractions do not pair into a quoted phrase",
+					query: "it's what I'd expect",
+					want:  Query{TextTerms: []string{"it's", "what", "I'd", "expect"}},
+				},
+				{
+					name:  "apostrophe inside a double-quoted phrase is preserved",
+					query: `"don't stop" before:2024-06-30`,
+					want: Query{
+						TextTerms:  []string{"don't stop"},
+						BeforeDate: new(ptr.Date(2024, 6, 30)),
+					},
+				},
+			},
+		},
+		{
 			name: "Sizes",
 			tests: []testCase{
 				{

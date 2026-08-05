@@ -416,11 +416,16 @@ func isQuotedPhrase(token string) bool {
 
 // tokenize splits a query string, preserving quoted phrases and operator:value pairs.
 // Handles cases like subject:"foo bar" where the operator and quoted value should stay together.
+//
+// Only the double quote delimits a phrase. An apostrophe is a literal
+// character, because contractions and possessives are ordinary search input:
+// treating one as an opening delimiter starts a quoted section that never
+// closes, and the unterminated-quote fallback below then emits the rest of the
+// query as a single text term -- silently discarding any operator inside it.
 func tokenize(queryStr string) []string {
 	var tokens []string
 	var current strings.Builder
 	inQuotes := false
-	quoteChar := rune(0)
 	// Track if we just saw a colon (for op:"value" handling)
 	afterColon := false
 	// Track if this quoted section started as op:"value" (quote immediately after colon)
@@ -434,10 +439,9 @@ func tokenize(queryStr string) []string {
 		} else if inQuotes && char == '\\' {
 			current.WriteRune(char)
 			escaped = true
-		} else if (char == '"' || char == '\'') && !inQuotes {
+		} else if char == '"' && !inQuotes {
 			// Start of quoted section
 			inQuotes = true
-			quoteChar = char
 			// If we just saw a colon, this is an op:"value" case
 			opQuoted = afterColon
 			// If we just saw a colon, keep building the same token (op:"value" case)
@@ -450,7 +454,7 @@ func tokenize(queryStr string) []string {
 				current.WriteRune(char)
 			}
 			afterColon = false
-		} else if char == quoteChar && inQuotes {
+		} else if char == '"' && inQuotes {
 			// End of quoted section
 			inQuotes = false
 			// Check if this was an op:"value" case (quote started after colon)
@@ -464,7 +468,6 @@ func tokenize(queryStr string) []string {
 				tokens = append(tokens, "\""+current.String()+"\"")
 				current.Reset()
 			}
-			quoteChar = 0
 			opQuoted = false
 		} else if char == ' ' && !inQuotes {
 			if current.Len() > 0 {
